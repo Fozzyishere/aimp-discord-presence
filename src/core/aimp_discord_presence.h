@@ -1,4 +1,4 @@
-//  Copyright (c) 2024 Exle
+//  Copyright (c) 2025 Fozzyishere
 //
 //  Permission is hereby granted, free of charge, to any person obtaining a
 //  copy of this software and associated documentation files (the "Software"),
@@ -22,10 +22,18 @@
 #define AIMPDISCORDPRESENCE_SRC_AIMP_DISCORD_PRESENCE_H_
 
 #include <string>
+#include <mutex>
+#include <chrono>
+#include <memory>
+#include <functional>
 
 #include "aimp_implements.h"
 #include "aimp_plugin.h"
 #include "aimp_core.h"
+#include "validation_utils.h"
+#include "safe_string_utils.h"
+
+#include "discord_rpc.h"
 
 class AimpDiscordPresence :
   public Aimp::Implements<Aimp::Plugin, Aimp::ExternalSettingsDialog> {
@@ -38,20 +46,52 @@ class AimpDiscordPresence :
   void ShowSettings(HWND parent_wnd) override;
 
  private:
+  enum class OperationResult {
+    Success, NetworkError, InvalidData, DiscordNotRunning, InternalError
+  };
+
+  struct DiscordState {
+    std::string artist, title, album, album_art;
+    std::string small_image, small_image_text;
+    std::chrono::time_point<std::chrono::system_clock> start_time;
+    std::chrono::time_point<std::chrono::system_clock> end_time;
+    bool is_valid = false;
+    
+    void Clear() {
+      artist.clear(); title.clear(); album.clear(); album_art.clear();
+      small_image.clear(); small_image_text.clear();
+      is_valid = false;
+    }
+  };
+
+  struct ErrorInfo {
+    enum class Category { Network, Discord, Configuration, Internal };
+    Category category;
+    std::string message;
+    std::chrono::system_clock::time_point timestamp;
+    int retry_count = 0;
+  };
+
+ private:
   void OnStreamStartSubtrack();
   void OnPlayerState(DWORD message, int param1 = NULL);
   void OnPropertyValue(DWORD message, int param1 = NULL);
 
  private:
   void InitializeMessageDispatcher();
+  OperationResult InitializeDiscord();
 
  private:
-  void SetInfo();
-  void SetSmallImage(int state = -1);
-  void SetTimestamp();
+  OperationResult SetInfo();
+  OperationResult SetSmallImage(int state = -1);
+  OperationResult SetTimestamp();
+  OperationResult UpdateDiscordPresence();
 
  private:
   void LoadConfig();
+  bool ValidateConfiguration();
+  void LogError(const ErrorInfo& error);
+  bool ShouldRetry(const ErrorInfo& error, int max_retries = 3);
 
   template <typename T>
   void LoadConfigValue(Aimp::Core::Service::Config config, const std::wstring& key, T value);
@@ -73,6 +113,14 @@ class AimpDiscordPresence :
   };
 
   Properties settings;
+  
+  DiscordRichPresence discord_presence_;
+  DiscordState current_state_;
+  mutable std::mutex state_mutex_;
+  
+  bool is_initialized_ = false;
+  std::atomic<int> consecutive_failures_{0};
+  std::chrono::system_clock::time_point last_retry_attempt_;
 };
 
 #endif  // AIMPDISCORDPRESENCE_SRC_AIMP_DISCORD_PRESENCE_H_

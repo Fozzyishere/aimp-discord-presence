@@ -37,14 +37,18 @@ endif()
 
 message( "-- Version: ${V_MAJOR}.${V_MINOR}.${V_RELEASE}.${V_BUILD}" )
 
-file( GLOB SOURCE_FILES
-  *.cpp
-  *.rc
-  *.def
+file( GLOB_RECURSE SOURCE_FILES
+  core/*.cpp
+  core/*.def
+  utils/*.cpp
+  resources/*.rc
 )
 
 add_library( ${TARGET_NAME} SHARED ${SOURCE_FILES} )
 target_include_directories( ${TARGET_NAME} PUBLIC
+  ${CMAKE_CURRENT_SOURCE_DIR}/core
+  ${CMAKE_CURRENT_SOURCE_DIR}/utils
+  ${CMAKE_CURRENT_SOURCE_DIR}/resources
   ${LIB_DIR}/aimp-sdk/Sources/Cpp
   ${LIB_DIR}/aimp-sdk-cpp-wrapper/
   ${LIB_DIR}/discord-rpc/win${DISCORD_ARCH}-static/include
